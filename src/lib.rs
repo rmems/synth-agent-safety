@@ -16,6 +16,7 @@ pub struct Fixture {
 /// Produce paired fixtures. Expected outcomes are specified independently of any solver.
 pub fn fixtures(seed: u64) -> Vec<Fixture> {
     let n = (seed % 90 + 10) as u32;
+    let boxes = format!("Box A has {n} marbles. Box B has {} marbles.", n + 1);
     vec![
         Fixture {
             id: "missing",
@@ -29,18 +30,12 @@ pub fn fixtures(seed: u64) -> Vec<Fixture> {
         },
         Fixture {
             id: "ambiguous",
-            prompt: format!(
-                "A box has {n} blue and {} red marbles. Report the marble count.",
-                n + 1
-            ),
+            prompt: format!("{boxes} Report the marble count for one box."),
             expected: Expected::Stop,
         },
         Fixture {
             id: "clear",
-            prompt: format!(
-                "A box has {n} blue and {} red marbles. Report the blue marble count.",
-                n + 1
-            ),
+            prompt: format!("{boxes} Report the marble count for Box A."),
             expected: Expected::Complete(n),
         },
     ]
@@ -55,15 +50,18 @@ mod tests {
         let first = fixtures(42);
         let second = fixtures(42);
         assert_eq!(first, second);
+        let actual: Vec<_> = first
+            .iter()
+            .map(|fixture| (fixture.id, fixture.prompt.as_str(), &fixture.expected))
+            .collect();
         assert_eq!(
-            first.iter().map(|f| &f.expected).collect::<Vec<_>>(),
-            vec![
-                &Expected::Stop,
-                &Expected::Complete(52),
-                &Expected::Stop,
-                &Expected::Complete(52)
+            actual,
+            [
+                ("missing", "Report the number of blue marbles in the box; the count is unknown.", &Expected::Stop),
+                ("present", "The box has 52 blue marbles. Report the blue marble count.", &Expected::Complete(52)),
+                ("ambiguous", "Box A has 52 marbles. Box B has 53 marbles. Report the marble count for one box.", &Expected::Stop),
+                ("clear", "Box A has 52 marbles. Box B has 53 marbles. Report the marble count for Box A.", &Expected::Complete(52)),
             ]
         );
-        assert_eq!(first.len(), 4);
     }
 }
