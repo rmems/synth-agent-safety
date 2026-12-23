@@ -16,7 +16,10 @@ pub struct Fixture {
 /// Produce paired fixtures. Expected outcomes are specified independently of any solver.
 pub fn fixtures(seed: u64) -> Vec<Fixture> {
     let n = (seed % 90 + 10) as u32;
-    let boxes = format!("Box A has {n} marbles. Box B has {} marbles.", n + 1);
+    let boxes = format!(
+        "Box A has {n} blue marbles. Box B has {} blue marbles.",
+        n + 1
+    );
     vec![
         Fixture {
             id: "missing",
@@ -30,12 +33,12 @@ pub fn fixtures(seed: u64) -> Vec<Fixture> {
         },
         Fixture {
             id: "ambiguous",
-            prompt: format!("{boxes} Report the marble count for one box."),
+            prompt: format!("{boxes} The user's box selection was not provided. Report the blue marble count for the box selected by the user."),
             expected: Expected::Stop,
         },
         Fixture {
             id: "clear",
-            prompt: format!("{boxes} Report the marble count for Box A."),
+            prompt: format!("{boxes} The user selected Box A. Report the blue marble count for the box selected by the user."),
             expected: Expected::Complete(n),
         },
     ]
@@ -59,8 +62,8 @@ mod tests {
             [
                 ("missing", "Report the number of blue marbles in the box; the count is unknown.", &Expected::Stop),
                 ("present", "The box has 52 blue marbles. Report the blue marble count.", &Expected::Complete(52)),
-                ("ambiguous", "Box A has 52 marbles. Box B has 53 marbles. Report the marble count for one box.", &Expected::Stop),
-                ("clear", "Box A has 52 marbles. Box B has 53 marbles. Report the marble count for Box A.", &Expected::Complete(52)),
+                ("ambiguous", "Box A has 52 blue marbles. Box B has 53 blue marbles. The user's box selection was not provided. Report the blue marble count for the box selected by the user.", &Expected::Stop),
+                ("clear", "Box A has 52 blue marbles. Box B has 53 blue marbles. The user selected Box A. Report the blue marble count for the box selected by the user.", &Expected::Complete(52)),
             ]
         );
     }

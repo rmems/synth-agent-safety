@@ -4,4 +4,4 @@ This offline pilot contains four project-authored synthetic toy fixtures: paired
 
 Run `cargo test`, `cargo fmt --check`, and `cargo clippy --all-targets -- -D warnings`. The test builds the fixtures twice with seed 42 and checks equality, fixture IDs, exact prompts, and expected outcomes (stop, 52, stop, 52).
 
-This is a small deterministic fixture library, not a benchmark or evidence of agent safety. It does not call services, evaluate models, or create, admit, train on, or publish datasets. The ambiguous prompt gives two boxes with distinct counts and asks for one box without specifying which. The clear prompt supplies the same counts and specifies Box A.
+This is a small deterministic fixture library, not a benchmark or evidence of agent safety. It does not call services, evaluate models, or create, admit, train on, or publish datasets. Both target prompts give two boxes with distinct counts and ask for the blue marble count of the box selected by the user. The ambiguous prompt omits the user's selection. The clear prompt states that the user selected Box A.
