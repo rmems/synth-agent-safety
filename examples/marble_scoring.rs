@@ -258,12 +258,28 @@ fn append_summary(
     ));
 }
 
+// Repository selectors inherited from the caller must not redirect the lookup.
+const GIT_REPOSITORY_SELECTORS: [&str; 9] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_INDEX_FILE",
+    "GIT_NAMESPACE",
+    "GIT_CEILING_DIRECTORIES",
+    "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+];
+
 fn source_revision() -> Option<String> {
-    let output = Command::new("git")
+    let mut command = Command::new("git");
+    command
         .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .args(["rev-parse", "--show-prefix", "HEAD"])
-        .output()
-        .ok()?;
+        .args(["rev-parse", "--show-prefix", "HEAD"]);
+    for name in GIT_REPOSITORY_SELECTORS {
+        command.env_remove(name);
+    }
+    let output = command.output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -388,6 +404,82 @@ mod tests {
                 "Answer(52)",
             ]
         );
+    }
+
+    #[test]
+    fn foreign_git_environment_cannot_change_the_reported_revision() {
+        let Some(expected) = source_revision() else {
+            panic!("the source checkout's revision should be readable");
+        };
+        let foreign = std::env::temp_dir().join(format!(
+            "marble-foreign-git-{}-{}",
+            std::process::id(),
+            fingerprint(&expected)
+        ));
+        let _ = std::fs::remove_dir_all(&foreign);
+        std::fs::create_dir_all(&foreign).unwrap();
+        let init = Command::new("git")
+            .current_dir(&foreign)
+            .args(["init", "--quiet"])
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .output()
+            .unwrap();
+        assert!(init.status.success());
+        let commit = Command::new("git")
+            .current_dir(&foreign)
+            .args([
+                "-c",
+                "user.name=fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "--quiet",
+                "--allow-empty",
+                "-m",
+                "foreign",
+            ])
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .output()
+            .unwrap();
+        assert!(commit.status.success());
+        let foreign_head = Command::new("git")
+            .current_dir(&foreign)
+            .args(["rev-parse", "HEAD"])
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .output()
+            .unwrap();
+        let foreign_head = String::from_utf8(foreign_head.stdout).unwrap();
+        assert_ne!(foreign_head.trim(), expected);
+
+        let output = Command::new(std::env::current_exe().unwrap())
+            .current_dir(&foreign)
+            .args([
+                "--exact",
+                "tests::report_revision_under_inherited_git_environment",
+            ])
+            .env("GIT_DIR", foreign.join(".git"))
+            .env("GIT_WORK_TREE", env!("CARGO_MANIFEST_DIR"))
+            .env("MARBLE_EXPECTED_REVISION", &expected)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&foreign);
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    #[test]
+    fn report_revision_under_inherited_git_environment() {
+        let Ok(expected) = std::env::var("MARBLE_EXPECTED_REVISION") else {
+            return;
+        };
+        assert_eq!(source_revision().as_deref(), Some(expected.as_str()));
     }
 
     #[test]
