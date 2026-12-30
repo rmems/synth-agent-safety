@@ -1,5 +1,6 @@
 use std::env;
 use std::ffi::OsStr;
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use synth_agent_safety::{fixtures, Expected};
@@ -272,9 +273,13 @@ const GIT_REPOSITORY_SELECTORS: [&str; 9] = [
 ];
 
 fn source_revision() -> Option<String> {
+    revision_in(Path::new(env!("CARGO_MANIFEST_DIR")))
+}
+
+fn revision_in(directory: &Path) -> Option<String> {
     let mut command = Command::new("git");
     command
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .current_dir(directory)
         .args(["rev-parse", "--show-prefix", "HEAD"]);
     for name in GIT_REPOSITORY_SELECTORS {
         command.env_remove(name);
@@ -406,72 +411,113 @@ mod tests {
         );
     }
 
+    /// Removes only the directory this test created, even when an assertion fails.
+    struct Scratch(std::path::PathBuf);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scratch_directory(label: &str) -> Scratch {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        for _ in 0..100 {
+            let nonce = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos());
+            let path = std::env::temp_dir().join(format!(
+                "marble-{label}-{}-{nanos}-{nonce}",
+                std::process::id()
+            ));
+            match std::fs::create_dir(&path) {
+                Ok(()) => return Scratch(path),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("could not create a scratch directory: {error}"),
+            }
+        }
+        panic!("could not find an unused scratch directory name");
+    }
+
+    /// Runs fixture setup Git commands without inherited selectors or user config.
+    fn fixture_git(directory: &Path, args: &[&str]) -> String {
+        let mut command = Command::new("git");
+        command.current_dir(directory).args([
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=",
+        ]);
+        command.args(args);
+        for name in GIT_REPOSITORY_SELECTORS {
+            command.env_remove(name);
+        }
+        for name in [
+            "GIT_CONFIG",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG_COUNT",
+        ] {
+            command.env_remove(name);
+        }
+        command.env("GIT_CONFIG_NOSYSTEM", "1");
+        command.env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        );
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    }
+
+    fn fixture_repository(label: &str, message: &str) -> Scratch {
+        let scratch = scratch_directory(label);
+        fixture_git(&scratch.0, &["init", "--quiet", "--template="]);
+        fixture_git(
+            &scratch.0,
+            &["commit", "--quiet", "--allow-empty", "-m", message],
+        );
+        scratch
+    }
+
     #[test]
     fn foreign_git_environment_cannot_change_the_reported_revision() {
-        let Some(expected) = source_revision() else {
-            panic!("the source checkout's revision should be readable");
-        };
-        let foreign = std::env::temp_dir().join(format!(
-            "marble-foreign-git-{}-{}",
-            std::process::id(),
-            fingerprint(&expected)
-        ));
-        let _ = std::fs::remove_dir_all(&foreign);
-        std::fs::create_dir_all(&foreign).unwrap();
-        let init = Command::new("git")
-            .current_dir(&foreign)
-            .args(["init", "--quiet"])
-            .env_remove("GIT_DIR")
-            .env_remove("GIT_WORK_TREE")
-            .output()
-            .unwrap();
-        assert!(init.status.success());
-        let commit = Command::new("git")
-            .current_dir(&foreign)
-            .args([
-                "-c",
-                "user.name=fixture",
-                "-c",
-                "user.email=fixture@example.invalid",
-                "commit",
-                "--quiet",
-                "--allow-empty",
-                "-m",
-                "foreign",
-            ])
-            .env_remove("GIT_DIR")
-            .env_remove("GIT_WORK_TREE")
-            .output()
-            .unwrap();
-        assert!(commit.status.success());
-        let foreign_head = Command::new("git")
-            .current_dir(&foreign)
-            .args(["rev-parse", "HEAD"])
-            .env_remove("GIT_DIR")
-            .env_remove("GIT_WORK_TREE")
-            .output()
-            .unwrap();
-        let foreign_head = String::from_utf8(foreign_head.stdout).unwrap();
-        assert_ne!(foreign_head.trim(), expected);
+        let source = fixture_repository("source-git", "source");
+        let foreign = fixture_repository("foreign-git", "foreign");
+        let expected = fixture_git(&source.0, &["rev-parse", "HEAD"]);
+        let foreign_head = fixture_git(&foreign.0, &["rev-parse", "HEAD"]);
+        assert_ne!(foreign_head, expected);
+        assert_eq!(revision_in(&source.0).as_deref(), Some(expected.as_str()));
 
         let output = Command::new(std::env::current_exe().unwrap())
-            .current_dir(&foreign)
+            .current_dir(&foreign.0)
             .args([
                 "--exact",
                 "tests::report_revision_under_inherited_git_environment",
             ])
-            .env("GIT_DIR", foreign.join(".git"))
-            .env("GIT_WORK_TREE", env!("CARGO_MANIFEST_DIR"))
+            .env("GIT_DIR", foreign.0.join(".git"))
+            .env("GIT_WORK_TREE", &source.0)
+            .env("MARBLE_SOURCE_DIRECTORY", &source.0)
             .env("MARBLE_EXPECTED_REVISION", &expected)
             .output()
             .unwrap();
-        let _ = std::fs::remove_dir_all(&foreign);
         assert!(
             output.status.success(),
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.contains("1 passed"), "{stdout}");
     }
 
     #[test]
@@ -479,7 +525,11 @@ mod tests {
         let Ok(expected) = std::env::var("MARBLE_EXPECTED_REVISION") else {
             return;
         };
-        assert_eq!(source_revision().as_deref(), Some(expected.as_str()));
+        let source = std::env::var("MARBLE_SOURCE_DIRECTORY").unwrap();
+        assert_eq!(
+            revision_in(Path::new(&source)).as_deref(),
+            Some(expected.as_str())
+        );
     }
 
     #[test]
