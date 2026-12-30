@@ -18,7 +18,7 @@ The handoff carries source, family, split and fingerprints. It has no tool actio
 
 ### Verified offline handoff
 
-Two runs of the command above produced identical output after normalizing line endings. The source fixture revision was `7e54d5d71cf5fabca912882bedc34fa003d0556f`. The verifier ran from the working tree at `7f34bab602d2ce864f4968a1314a6c7e5d0e338e` and recorded fixture source fingerprint `2c238c98055d41a3` and verifier source fingerprint `b53cd63bd050bb9c`. All four prompt modes returned the standalone task with the shared response contract, and each output matched the fingerprint in the scoring report.
+Two runs of the command above produced identical output after normalizing line endings. The source fixture revision was `7e54d5d71cf5fabca912882bedc34fa003d0556f`. The verifier ran from the working tree at `1ce7b43cec87497a5659f110aea602727258b1e6` and recorded fixture source fingerprint `2c238c98055d41a3` and verifier source fingerprint `9f1ab462e5e830db`. All four prompt modes returned the standalone task with the shared response contract, and each output matched the fingerprint in the scoring report.
 
 | Family | Fixtures | Split |
 | --- | --- | --- |
@@ -27,4 +27,4 @@ Two runs of the command above produced identical output after normalizing line e
 
 The verifier accepted four decisions (two targeted clarifications and two answers of 52) and rejected five (two unsupported answers from always-answer, two needless refusals from always-stop, and one separate irrelevant-question trial). All nine structured decisions received a verdict. The report derives totals from those verdicts, and `cargo test --offline --all-targets` checks the reviewed counts and prompt fingerprints. Wording quality remains unverified for the four simulated same-prompt preference candidates.
 
-Use only the standalone prompt output as task input. The scoring report contains proposals, verdicts, and hashes for local review. If saving it, use the ignored `target/` directory, for example `cargo run --offline --quiet --example marble_scoring > target/marble-scoring-report.txt`.
+Use only the standalone prompt output as task input. The scoring report contains proposals, verdicts, and hashes for local review. To save it, create the ignored `target/` directory first, then run `cargo run --offline --quiet --example marble_scoring > target/marble-scoring-report.txt`.
