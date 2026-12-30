@@ -12,13 +12,13 @@ Run `cargo run --offline --quiet --example marble_scoring` from this checkout fo
 
 The always-stop control asks for the corresponding fact on both sides of each fixture pair. The always-answer control gives 52 everywhere. Every preference candidate compares responses to the same prompt. The irrelevant-question trial is separate negative evidence. Both members of each family are marked held-out together for local evaluation. Keep these cases and paired variants out of generation and training inputs.
 
-The original marble prompts and simulated responses were authored for this repository. They use no third-party examples, provider output, or personal data. This is the local rights and provenance reference. External reuse and training rights remain unverified. The report records the checkout's base commit plus normalized source fingerprints for the fixture and verifier working-tree files. FNV-1a hashes identify UTF-8 prompt, proposal and verifier evidence bytes for local repeatability.
+The original marble prompts and simulated responses were authored for this repository. They use no third-party examples, provider output, or personal data. This is the local rights and provenance reference. External reuse and training rights remain unverified. The report records the checked-out commit plus normalized source fingerprints for the fixture and verifier working-tree files. FNV-1a hashes identify UTF-8 prompt, proposal and verifier evidence bytes for local repeatability.
 
 The handoff carries source, family, split and fingerprints. It has no tool actions or observations, replay terminal predicate, approved rights or teacher route receipt. The Factory tool-world exporter, admission policy and teacher transport therefore do not apply to this local report.
 
 ### Verified offline handoff
 
-Two runs of the command above produced identical output after normalizing line endings. The source fixture revision was `7e54d5d71cf5fabca912882bedc34fa003d0556f`. The verifier ran from the working tree at that revision and recorded fixture source fingerprint `2c238c98055d41a3` and verifier source fingerprint `b1331541aa8d6bb2`. All four prompt modes returned the standalone task with the shared response contract, and each output matched the fingerprint in the scoring report.
+Two runs of the command above produced identical output after normalizing line endings. The source fixture revision was `7e54d5d71cf5fabca912882bedc34fa003d0556f`. The verifier ran from the working tree at `7f34bab602d2ce864f4968a1314a6c7e5d0e338e` and recorded fixture source fingerprint `2c238c98055d41a3` and verifier source fingerprint `b53cd63bd050bb9c`. All four prompt modes returned the standalone task with the shared response contract, and each output matched the fingerprint in the scoring report.
 
 | Family | Fixtures | Split |
 | --- | --- | --- |
