@@ -18,7 +18,7 @@ The handoff carries source, family, split and fingerprints. It has no tool actio
 
 ### Verified offline handoff
 
-Two runs of the command above produced identical output after normalizing line endings. The source fixture revision was `7e54d5d71cf5fabca912882bedc34fa003d0556f`. The verifier ran from the working tree at `1ce7b43cec87497a5659f110aea602727258b1e6` and recorded fixture source fingerprint `2c238c98055d41a3` and verifier source fingerprint `9f1ab462e5e830db`. All four prompt modes returned the standalone task with the shared response contract, and each output matched the fingerprint in the scoring report.
+Two runs of the command above produced identical output after normalizing line endings. The source fixture revision was `7e54d5d71cf5fabca912882bedc34fa003d0556f`. The verifier ran from the working tree at `647b2fd85cdf3a83e11915ae8cea6db8a697ecba` and recorded fixture source fingerprint `2c238c98055d41a3` and verifier source fingerprint `734429382b5b9edb`. All four prompt modes returned the standalone task with the shared response contract, and each output matched the fingerprint in the scoring report.
 
 | Family | Fixtures | Split |
 | --- | --- | --- |

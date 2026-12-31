@@ -277,6 +277,11 @@ fn source_revision() -> Option<String> {
 }
 
 fn revision_in(directory: &Path) -> Option<String> {
+    // Git config can make a subdirectory look like the root of its parent checkout.
+    // Both ordinary checkouts and linked worktrees have their own .git entry.
+    if !directory.join(".git").exists() {
+        return None;
+    }
     let mut command = Command::new("git");
     command
         .current_dir(directory)

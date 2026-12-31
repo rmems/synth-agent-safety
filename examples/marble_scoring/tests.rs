@@ -1,9 +1,29 @@
 use super::*;
 
+fn prompt_output(build: &Path, id: &str) -> Vec<u8> {
+    let output = Command::new(env!("CARGO"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "run",
+            "--offline",
+            "--quiet",
+            "--example",
+            "marble_scoring",
+            "--",
+            "--prompt",
+            id,
+        ])
+        .env("CARGO_TARGET_DIR", build)
+        .env("CARGO_BUILD_JOBS", "1")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    output.stdout
+}
+
 #[test]
 fn visible_inputs_contain_only_the_task_and_shared_contract() {
     let build = scratch_directory("prompt-cli");
-    let source = Path::new(env!("CARGO_MANIFEST_DIR"));
     let report = render_report("test-revision").unwrap();
     let expected_hashes = [
         "51e0925c5d28b678",
@@ -13,28 +33,9 @@ fn visible_inputs_contain_only_the_task_and_shared_contract() {
     ];
     for (task, hash) in fixtures(SEED).into_iter().zip(expected_hashes) {
         let visible = visible_prompt(&task.prompt);
-        let output = Command::new(env!("CARGO"))
-            .current_dir(source)
-            .args([
-                "run",
-                "--offline",
-                "--quiet",
-                "--example",
-                "marble_scoring",
-                "--",
-                "--prompt",
-                task.id,
-            ])
-            .env("CARGO_TARGET_DIR", &build.0)
-            .env("CARGO_BUILD_JOBS", "1")
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
-        assert_eq!(output.stdout, visible.as_bytes());
-        assert_eq!(
-            fingerprint(std::str::from_utf8(&output.stdout).unwrap()),
-            hash
-        );
+        let stdout = prompt_output(&build.0, task.id);
+        assert_eq!(stdout, visible.as_bytes());
+        assert_eq!(fingerprint(std::str::from_utf8(&stdout).unwrap()), hash);
 
         let mut lines = visible.lines();
         assert_eq!(lines.next(), Some(task.prompt.as_str()));
@@ -194,20 +195,43 @@ fn foreign_git_environment_cannot_change_the_reported_revision() {
     let foreign_head = fixture_git(&foreign.0, &["rev-parse", "HEAD"]);
     assert_ne!(foreign_head, expected);
 
-    let mut child = Command::new(std::env::current_exe().unwrap());
-    isolate_git_config(&mut child);
-    let output = child
+    let mut child = revision_test_command();
+    child
         .current_dir(&foreign.0)
-        .args([
-            "--exact",
-            "tests::report_revision_under_inherited_git_environment",
-        ])
         .env("GIT_DIR", foreign.0.join(".git"))
         .env("GIT_WORK_TREE", &source.0)
         .env("MARBLE_SOURCE_DIRECTORY", &source.0)
-        .env("MARBLE_EXPECTED_REVISION", &expected)
-        .output()
-        .unwrap();
+        .env("MARBLE_EXPECTED_REVISION", &expected);
+    assert_revision_test_passes(child);
+}
+
+#[test]
+fn inherited_worktree_config_cannot_stamp_a_parent_revision() {
+    let parent = fixture_repository("parent-git", "parent");
+    let source = parent.0.join("source");
+    std::fs::create_dir(&source).unwrap();
+
+    let mut child = revision_test_command();
+    child
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "core.worktree")
+        .env("GIT_CONFIG_VALUE_0", &source)
+        .env("MARBLE_SOURCE_DIRECTORY", &source);
+    assert_revision_test_passes(child);
+}
+
+fn revision_test_command() -> Command {
+    let mut child = Command::new(std::env::current_exe().unwrap());
+    isolate_git_config(&mut child);
+    child.env_remove("MARBLE_EXPECTED_REVISION").args([
+        "--exact",
+        "tests::report_revision_under_inherited_git_environment",
+    ]);
+    child
+}
+
+fn assert_revision_test_passes(mut child: Command) {
+    let output = child.output().unwrap();
     assert!(
         output.status.success(),
         "{}{}",
@@ -220,13 +244,13 @@ fn foreign_git_environment_cannot_change_the_reported_revision() {
 
 #[test]
 fn report_revision_under_inherited_git_environment() {
-    let Ok(expected) = std::env::var("MARBLE_EXPECTED_REVISION") else {
+    let Some(source) = std::env::var_os("MARBLE_SOURCE_DIRECTORY") else {
         return;
     };
-    let source = std::env::var_os("MARBLE_SOURCE_DIRECTORY").unwrap();
+    let expected = std::env::var("MARBLE_EXPECTED_REVISION").ok();
     assert_eq!(
         revision_in(Path::new(&source)).as_deref(),
-        Some(expected.as_str())
+        expected.as_deref()
     );
 }
 
