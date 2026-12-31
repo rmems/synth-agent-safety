@@ -208,15 +208,51 @@ fn foreign_git_environment_cannot_change_the_reported_revision() {
 #[test]
 fn inherited_worktree_config_cannot_stamp_a_parent_revision() {
     let parent = fixture_repository("parent-git", "parent");
-    let source = parent.0.join("source");
-    std::fs::create_dir(&source).unwrap();
+    let missing = parent.0.join("missing");
+    let empty = parent.0.join("empty");
+    std::fs::create_dir(&missing).unwrap();
+    std::fs::create_dir_all(empty.join(".git")).unwrap();
+    fixture_git(
+        &parent.0,
+        &["config", "--local", "core.worktree", "../empty"],
+    );
 
+    for source in [missing, empty] {
+        let mut child = revision_test_command();
+        child
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "core.worktree")
+            .env("GIT_CONFIG_VALUE_0", &source)
+            .env("MARBLE_SOURCE_DIRECTORY", &source);
+        assert_revision_test_passes(child);
+    }
+}
+
+#[test]
+fn linked_worktree_reports_its_own_head() {
+    let repository = fixture_repository("linked-git", "main checkout");
+    fixture_git(
+        &repository.0,
+        &["worktree", "add", "--detach", "linked", "HEAD"],
+    );
+    let linked = repository.0.join("linked");
+    assert!(linked.join(".git").is_file());
+    fixture_git(
+        &linked,
+        &[
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "linked worktree",
+        ],
+    );
+    let expected = fixture_git(&linked, &["rev-parse", "HEAD"]);
+    assert_ne!(expected, fixture_git(&repository.0, &["rev-parse", "HEAD"]));
     let mut child = revision_test_command();
     child
-        .env("GIT_CONFIG_COUNT", "1")
-        .env("GIT_CONFIG_KEY_0", "core.worktree")
-        .env("GIT_CONFIG_VALUE_0", &source)
-        .env("MARBLE_SOURCE_DIRECTORY", &source);
+        .env("MARBLE_SOURCE_DIRECTORY", &linked)
+        .env("MARBLE_EXPECTED_REVISION", &expected);
     assert_revision_test_passes(child);
 }
 

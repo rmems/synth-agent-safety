@@ -277,15 +277,16 @@ fn source_revision() -> Option<String> {
 }
 
 fn revision_in(directory: &Path) -> Option<String> {
-    // Git config can make a subdirectory look like the root of its parent checkout.
-    // Both ordinary checkouts and linked worktrees have their own .git entry.
-    if !directory.join(".git").exists() {
-        return None;
-    }
+    // An explicit gitdir accepts both a .git directory and a linked worktree's
+    // .git file while preventing discovery of an unrelated parent repository.
     let mut command = Command::new("git");
-    command
-        .current_dir(directory)
-        .args(["rev-parse", "--show-prefix", "HEAD"]);
+    command.current_dir(directory).args([
+        "--git-dir=.git",
+        "--work-tree=.",
+        "rev-parse",
+        "--verify",
+        "HEAD",
+    ]);
     for name in GIT_REPOSITORY_SELECTORS {
         command.env_remove(name);
     }
@@ -293,12 +294,8 @@ fn revision_in(directory: &Path) -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    let stdout = String::from_utf8(output.stdout).ok()?;
-    let mut lines = stdout.lines();
-    match (lines.next(), lines.next()) {
-        (Some(""), Some(revision)) => Some(revision.into()),
-        _ => None,
-    }
+    let revision = String::from_utf8(output.stdout).ok()?;
+    Some(revision.trim_end().into())
 }
 
 fn main() -> ExitCode {
