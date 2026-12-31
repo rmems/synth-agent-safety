@@ -4,22 +4,6 @@ use super::*;
 fn visible_inputs_contain_only_the_task_and_shared_contract() {
     let build = scratch_directory("prompt-cli");
     let source = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let output = Command::new(env!("CARGO"))
-        .current_dir(source)
-        .args(["build", "--offline", "--example", "marble_scoring"])
-        .env("CARGO_TARGET_DIR", &build.0)
-        .env("CARGO_BUILD_JOBS", "1")
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let executable = build
-        .0
-        .join("debug/examples")
-        .join(format!("marble_scoring{}", std::env::consts::EXE_SUFFIX));
     let report = render_report("test-revision").unwrap();
     let expected_hashes = [
         "51e0925c5d28b678",
@@ -29,8 +13,20 @@ fn visible_inputs_contain_only_the_task_and_shared_contract() {
     ];
     for (task, hash) in fixtures(SEED).into_iter().zip(expected_hashes) {
         let visible = visible_prompt(&task.prompt);
-        let output = Command::new(&executable)
-            .args(["--prompt", task.id])
+        let output = Command::new(env!("CARGO"))
+            .current_dir(source)
+            .args([
+                "run",
+                "--offline",
+                "--quiet",
+                "--example",
+                "marble_scoring",
+                "--",
+                "--prompt",
+                task.id,
+            ])
+            .env("CARGO_TARGET_DIR", &build.0)
+            .env("CARGO_BUILD_JOBS", "1")
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
